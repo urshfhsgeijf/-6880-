@@ -1,0 +1,160 @@
+echo "# -6880-" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/urshfhsgeijf/-6880-.git
+git push -u origin main
+// QuickAPISecurityScanner.java
+public class QuickAPISecurityScanner {
+    
+    public SecurityReport scanAPI(String baseUrl, String openApiSpec) {
+        List<Vulnerability> vulnerabilities = new ArrayList<>();
+        
+        // Анализ OpenAPI спецификации
+        vulnerabilities.addAll(analyzeOpenAPISpec(openApiSpec));
+        
+        // Динамическое тестирование
+        vulnerabilities.addAll(testBOLA(baseUrl));
+        vulnerabilities.addAll(testInjections(baseUrl));
+        vulnerabilities.addAll(testWeakAuth(baseUrl));
+        
+        return new SecurityReport(vulnerabilities);
+    }
+    
+    private List<Vulnerability> testBOLA(String baseUrl) {
+        List<Vulnerability> results = new ArrayList<>();
+        
+        // Тест доступа к чужим ресурсам
+        String[] endpoints = {"/users/{id}", "/orders/{id}", "/accounts/{id}"};
+        
+        for (String endpoint : endpoints) {
+            String url1 = baseUrl + endpoint.replace("{id}", "user1123");
+            String url2 = baseUrl + endpoint.replace("{id}", "user2456");
+            
+            // Попытка доступа с токеном user2 к ресурсу user1
+            boolean isVulnerable = checkBOLAAccess(url1, "user2_token");
+            
+            if (isVulnerable) {
+                results.add(new Vulnerability(
+                    "BOLA", 
+                    "HIGH", 
+                    endpoint,
+                    "Нет проверки прав доступа к объекту"
+                ));
+            }
+        }
+        return results;
+    }
+    
+    private List<Vulnerability> testInjections(String baseUrl) {
+        List<Vulnerability> results = new ArrayList<>();
+        String[] payloads = {"' OR '1'='1", "1; DROP TABLE", "${jndi:ldap://"};
+        
+        String testEndpoint = baseUrl + "/search?q=";
+        
+        for (String payload : payloads) {
+            HttpResponse response = sendRequest(testEndpoint + payload);
+            
+            if (isInjectionSuccessful(response)) {
+                results.add(new Vulnerability(
+                    "INJECTION",
+                    "CRITICAL", 
+                    "/search",
+                    "Уязвимость к инъекциям в параметре q"
+                ));
+                break;
+            }
+        }
+        return results;
+    }
+    
+    private List<Vulnerability> testWeakAuth(String baseUrl) {
+        List<Vulnerability> results = new ArrayList<>();
+        
+        // Проверка эндпоинтов без аутентификации
+        String[] sensitiveEndpoints = {"/admin/users", "/config", "/debug"};
+        
+        for (String endpoint : sensitiveEndpoints) {
+            HttpResponse response = sendRequest(baseUrl + endpoint);
+            
+            if (response.getStatus() == 200) {
+                results.add(new Vulnerability(
+                    "WEAK_AUTH",
+                    "HIGH",
+                    endpoint,
+                    "Чувствительный эндпоинт доступен без аутентификации"
+                ));
+            }
+        }
+        return results;
+    }
+    
+    private boolean checkBOLAAccess(String url, String token) {
+        // Реализация проверки BOLA
+        try {
+            HttpResponse response = HttpRequest.get(url)
+                .header("Authorization", "Bearer " + token)
+                .execute();
+            return response.getStatus() == 200;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+    
+    private boolean isInjectionSuccessful(HttpResponse response) {
+        return response.getBody().contains("error") || 
+               response.getStatus() == 500 ||
+               response.getBody().toLowerCase().contains("sql");
+    }
+    
+    private HttpResponse sendRequest(String url) {
+        // Реализация HTTP запроса
+        return new HttpResponse(200, "OK");
+    }
+}
+
+// Модели данных
+class SecurityReport {
+    private List<Vulnerability> vulnerabilities;
+    private Date scanDate;
+    
+    public SecurityReport(List<Vulnerability> vulnerabilities) {
+        this.vulnerabilities = vulnerabilities;
+        this.scanDate = new Date();
+    }
+    
+    public boolean hasCriticalVulnerabilities() {
+        return vulnerabilities.stream()
+            .anyMatch(v -> v.getSeverity().equals("CRITICAL"));
+    }
+}
+
+class Vulnerability {
+    private String type;
+    private String severity;
+    private String endpoint;
+    private String description;
+    
+    public Vulnerability(String type, String severity, String endpoint, String description) {
+        this.type = type;
+        this.severity = severity;
+        this.endpoint = endpoint;
+        this.description = description;
+    }
+}
+
+// Использование
+public class Main {
+    public static void main(String[] args) {
+        QuickAPISecurityScanner scanner = new QuickAPISecurityScanner();
+        
+        SecurityReport report = scanner.scanAPI(
+            "https://api.example.com", 
+            "openapi.yaml"
+        );
+        
+        System.out.println("Найдено уязвимостей: " + report.getVulnerabilities().size());
+        System.out.println("Критические: " + report.hasCriticalVulnerabilities());
+    }
+}
